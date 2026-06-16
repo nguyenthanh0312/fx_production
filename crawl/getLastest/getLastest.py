@@ -1,0 +1,160 @@
+from playwright.async_api import async_playwright
+import re
+from pathlib import Path
+from datetime import datetime
+import asyncio
+
+PAIRS = [
+    {
+        "symbol": "EUR/USD",
+        "url": 'https://vn.investing.com/currencies/eur-usd-historical-data',
+        'instrument': "Forex",
+        'source': "investingvn.com"
+    },
+    {
+        "symbol": "USD/JPY",
+        "url": 'https://vn.investing.com/currencies/usd-jpy-historical-data',
+        'instrument': "Forex",
+        'source': "investingvn.com"
+    },
+    {
+        "symbol": "GBP/USD",
+        "url": 'https://vn.investing.com/currencies/gbp-usd-historical-data',
+        'instrument': "Forex",
+        'source': "investingvn.com"
+    },
+    {
+        "symbol": "USD/CAD",
+        "url": 'https://vn.investing.com/currencies/usd-cad-historical-data',
+        'instrument': "Forex",
+        'source': "investingvn.com"
+    },
+    {
+        "symbol": "AUD/USD",
+        "url": 'https://vn.investing.com/currencies/aud-usd-historical-data',
+        'instrument': "Forex",
+        'source': "investingvn.com"
+    },
+    {
+        "symbol": "Gold",
+        "url": 'https://vn.investing.com/commodities/gold-historical-data',
+        'instrument': "Commodity",
+        'source': "investingvn.com"
+    },
+    {
+        'symbol': 'DXY',
+        'url': 'https://vn.investing.com/currencies/us-dollar-index-historical-data',
+        'instrument': "Index",
+        'source': "investingvn.com"
+    },
+    {
+        'symbol': 'Brent_Oil',
+        'url': 'https://vn.investing.com/commodities/brent-oil-historical-data',
+        'instrument': "Commodity",
+        'source': "investingvn.com"
+    },
+    {
+        'symbol': 'WTI_Oil',
+        'url': 'https://vn.investing.com/commodities/crude-oil-historical-data',
+        'instrument': "Commodity",
+        'source': "investingvn.com"
+    }
+]
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                  "AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/90.0.4430.93 Safari/537.36"
+}
+
+async def fetch_pair_data(pair, page):
+    """Lấy dữ liệu cho một pair"""
+    try:
+        try:
+            await page.goto(
+                pair['url'],
+                timeout=60000,
+                wait_until="domcontentloaded"
+            )
+        except Exception as e:
+            print(f"⚠️  {pair['symbol']}: Timeout nhưng vẫn tiếp tục")
+
+        # đợi JS render
+
+        rows = await page.query_selector_all(
+            "tr.historical-data-v2_price__atUfP"
+        )
+
+        if not rows:
+            return None
+
+        cols = await rows[0].query_selector_all("td")
+        
+        symbol = pair['symbol']
+        date = await cols[0].inner_text()
+        last = await cols[1].inner_text()
+        openn = await cols[2].inner_text()
+        high = await cols[3].inner_text()
+        low = await cols[4].inner_text()
+        change = await cols[6].inner_text()
+        source = pair['source']
+        instrument = pair['instrument']
+        
+        result = {
+            "symbol": symbol,
+            "date": date,
+            "last": last,
+            "open": openn,
+            "high": high,
+            "low": low,
+            "change": change,
+            "source": source,
+            "instrument": instrument
+        }
+
+        print(f"✅ {symbol}")
+        return result
+
+    except Exception as e:
+        print(f"❌ {pair['symbol']}: {e}")
+        return None
+
+
+async def getLastest_market():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(
+            channel="chrome",
+            headless=False,
+            args=["--disable-blink-features=AutomationControlled"]
+        )
+        
+        context = await browser.new_context(
+            user_agent=HEADERS["User-Agent"],
+            viewport={"width": 1280, "height": 800},
+            locale="vi-VN"
+        )
+        
+        # stealth
+        await context.add_init_script("""
+            Object.defineProperty(navigator, 'webdriver', {
+                get: () => undefined
+            })
+        """)
+        
+        page = await context.new_page()
+        results = []
+        
+        # Lặp qua tất cả PAIRS
+        for pair in PAIRS:
+            data = await fetch_pair_data(pair, page)
+            if data:
+                results.append(data)
+        
+        await context.close()
+        await browser.close()
+        return results
+
+
+if __name__ == "__main__":
+    data = asyncio.run(getLastest_market())
+    print(data)

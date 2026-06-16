@@ -1,0 +1,3 @@
+docker exec -it mongo_raw mongosh -u admin -p admin123 --authenticationDatabase admin
+docker exec -it timescaledb_analytics  psql -U datn -d fx_production
+docker exec -it grafana_dashboard bash
