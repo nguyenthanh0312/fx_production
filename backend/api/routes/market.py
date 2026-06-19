@@ -94,7 +94,6 @@ def get_symbol_history(
 
     return [dict(row._mapping) for row in result]
 
-    from datetime import date
 
 @router.get("/{symbol}")
 def get_symbol_data(
