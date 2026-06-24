@@ -2,7 +2,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 DATABASE_URL = (
-    "postgresql://datn:datn123@localhost:5432/fx_production"
+    "postgresql://datn:datn123@timescaledb_analytics:5432/fx_production"
 )
 
 engine = create_engine(DATABASE_URL)
