@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import MarketData from '../pages/market_data';
+import CrawlData from '../pages/crawl_data';
 import reactLogo from './assets/react.svg';
 import viteLogo from './assets/vite.svg';
 import heroImg from './assets/hero.png';
 import './App.css';
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'market' | 'about'>('market');
+  const [activeTab, setActiveTab] = useState<'market' | 'crawl' | 'about'>('market');
   const [count, setCount] = useState(0);
 
   return (
@@ -26,6 +27,13 @@ function App() {
           </button>
           <button
             type="button"
+            className={`nav-btn ${activeTab === 'crawl' ? 'active' : ''}`}
+            onClick={() => setActiveTab('crawl')}
+          >
+            Thu thập & Đặt lịch
+          </button>
+          <button
+            type="button"
             className={`nav-btn ${activeTab === 'about' ? 'active' : ''}`}
             onClick={() => setActiveTab('about')}
           >
@@ -36,6 +44,8 @@ function App() {
 
       {activeTab === 'market' ? (
         <MarketData />
+      ) : activeTab === 'crawl' ? (
+        <CrawlData />
       ) : (
         <div className="about-container">
           <section id="center">

@@ -1,3 +1,4 @@
+# pyrefly: ignore [missing-import]
 from playwright.async_api import async_playwright
 import re
 from pathlib import Path
@@ -121,12 +122,19 @@ async def fetch_pair_data(pair, page):
 
 
 async def getLastest_market():
+    import os
+    in_docker = os.path.exists("/.dockerenv")
+    headless = True
+
     async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            channel="chrome",
-            headless=False,
-            args=["--disable-blink-features=AutomationControlled"]
-        )
+        launch_kwargs = {
+            "headless": headless,
+            "args": ["--disable-blink-features=AutomationControlled"]
+        }
+        if not headless:
+            launch_kwargs["channel"] = "chrome"
+
+        browser = await p.chromium.launch(**launch_kwargs)
         
         context = await browser.new_context(
             user_agent=HEADERS["User-Agent"],

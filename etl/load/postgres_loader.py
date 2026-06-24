@@ -127,6 +127,13 @@ class PostgresLoader:
             is_invalid
         )
         VALUES %s
+        ON CONFLICT (instrument_id, timeframe_id, time) DO UPDATE SET
+            open_price = EXCLUDED.open_price,
+            high_price = EXCLUDED.high_price,
+            low_price = EXCLUDED.low_price,
+            close_price = EXCLUDED.close_price,
+            is_invalid = EXCLUDED.is_invalid,
+            created_at = NOW()
         """
 
         execute_values(

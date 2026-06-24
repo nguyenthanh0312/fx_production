@@ -13,7 +13,7 @@ async def crawl_gold():
     async with async_playwright() as p:
         browser = await p.chromium.launch(
             channel="chrome",
-            headless=False,
+            headless=True,
             args=["--disable-blink-features=AutomationControlled"]
         )
 

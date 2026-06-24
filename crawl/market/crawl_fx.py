@@ -12,8 +12,8 @@ HEADERS = {
 async def crawl_fx():
     async with async_playwright() as p:
         browser = await p.chromium.launch(
-            channel="chrome",
-            headless=False,
+            channel ="chrome",
+            headless=True,
             args=["--disable-blink-features=AutomationControlled"]
         )
 
@@ -80,5 +80,4 @@ async def crawl_fx():
 
         await browser.close()
         return results
-
 

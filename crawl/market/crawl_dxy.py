@@ -15,7 +15,7 @@ async def with_browser():
     p = await async_playwright().start()
 
     browser = await p.chromium.launch(
-        headless=False,
+        headless=True,
         channel="chrome",
         args=["--disable-blink-features=AutomationControlled"]
     )
