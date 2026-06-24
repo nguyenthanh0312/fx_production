@@ -4,5 +4,6 @@ WORKDIR /app
 
 COPY requirements.txt .
 RUN pip install -r requirements.txt
+RUN playwright install chrome
 
 CMD ["uvicorn","main:app","--host","0.0.0.0","--reload"]

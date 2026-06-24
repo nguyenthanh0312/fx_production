@@ -81,6 +81,13 @@ SCRIPT_META = {
         "icon": "🛢️",
         "save_type": "price",
     },
+    "crawl_ohlc_etl": {
+        "display_name": "Cập nhật OHLC mới nhất (Crawl + ETL)",
+        "description": "Thu thập dữ liệu OHLC từ Investing.com, lưu vào MongoDB, chạy ETL và đồng bộ sang TimescaleDB.",
+        "asset_type": "ohlc",
+        "icon": "⚡",
+        "save_type": "ohlc",
+    },
 }
 
 # Function name inside each crawl script (convention: crawl_{name} → function crawl_{name}())
@@ -89,6 +96,7 @@ SCRIPT_FUNC_MAP = {
     "crawl_dxy": "crawl_dxy",
     "crawl_gold": "crawl_gold",
     "crawl_oil": "crawl_oil",
+    "crawl_ohlc_etl": "crawl_ohlc_etl",
 }
 
 
@@ -132,6 +140,12 @@ def _save_crawl_data(script_name: str, data):
         if isinstance(data, dict):
             market_raw_collection.insert_one(data)
             return 1
+
+    elif save_type == "ohlc":
+        # ohlc: list of dicts with historical ohlc format
+        if isinstance(data, list) and len(data) > 0:
+            db["historical_ohlc_data"].insert_many(data)
+            return len(data)
 
     return 0
 
@@ -209,6 +223,17 @@ def execute_crawl(script_name: str, trigger: str = "manual", job_id: str = None)
 
         # Save to MongoDB
         data_count = _save_crawl_data(script_name, data)
+
+        # Trigger ETL pipeline for crawl_ohlc_etl to TimescaleDB
+        if script_name == "crawl_ohlc_etl" and data_count > 0:
+            try:
+                from etl.load.load_ohlc_to_postgres import run_etl_for_ohlc_data
+                etl_count = run_etl_for_ohlc_data(data)
+                print(f"ETL sync: {etl_count} records inserted/updated in TimescaleDB.")
+            except Exception as etl_err:
+                print(f"ETL pipeline run failed for crawl_ohlc_etl: {etl_err}")
+                # We do not raise the error here to avoid marking the main crawl job as failed,
+                # but we will log it.
 
         # Log success
         _log_success(script_name, data_count, duration, trigger, job_id)
@@ -289,16 +314,19 @@ def get_failed_jobs(limit: int = 50, skip: int = 0) -> list:
     return list(cursor)
 
 
+# ──────────────────────────────────────────────
 def _execute_daily_ohlc_etl():
     """
     Daily job executing at 9:00 AM:
-    1. Runs getLastest_market() to scrape latest OHLC.
-    2. Saves raw data to MongoDB historical_ohlc_data.
-    3. Runs the ETL pipeline to sync with TimescaleDB.
+    1. Runs the getLastest_market() from crawl.getLastest.getLastest to scrape raw OHLC data.
+    2. Saves the mapped raw data to MongoDB collection historical_ohlc_data.
+    3. Runs the ETL pipeline from pipelines.ohlc_etl_pipeline to clean and sync to TimescaleDB.
     """
-    print("[Daily Job] 🚀 Starting auto-scheduled daily OHLC Crawl & ETL job...")
+    print("[Daily Job] 🚀 Starting daily OHLC Crawl & ETL job...")
+    import time
     start_time = time.time()
     try:
+        # Step 1: Run the crawl using getLastest_market from crawl.getLastest.getLastest
         from crawl.getLastest.getLastest import getLastest_market
         loop = _get_event_loop()
         raw_data = loop.run_until_complete(getLastest_market())
@@ -306,7 +334,7 @@ def _execute_daily_ohlc_etl():
         if not raw_data:
             raise ValueError("No data returned from getLastest_market")
 
-        # Map to Vietnamese keys to match historical collection format
+        # Map to Vietnamese keys to match MongoDB format
         mapped_data = []
         for item in raw_data:
             raw_symbol = item.get("symbol")
@@ -323,14 +351,15 @@ def _execute_daily_ohlc_etl():
             }
             mapped_data.append(mapped_item)
 
-        # Save raw data to MongoDB collection historical_ohlc_data
+        # Save raw data to MongoDB historical_ohlc_data collection
         db["historical_ohlc_data"].insert_many(mapped_data)
         data_count = len(mapped_data)
+        print(f"[Daily Job] Step 1: Saved {data_count} raw records to MongoDB collection historical_ohlc_data.")
 
-        # Run the ETL pipeline
-        from etl.load.load_ohlc_to_postgres import run_etl_for_ohlc_data
-        etl_count = run_etl_for_ohlc_data(mapped_data)
-        
+        # Step 2: Run the ETL pipeline from pipelines/ohlc_etl_pipeline.py
+        from pipelines.ohlc_etl_pipeline import run_pipeline
+        etl_count = run_pipeline()
+
         duration = time.time() - start_time
         # Log success to MongoDB logs
         _log_success("daily_ohlc_crawl_etl", data_count, duration, "scheduled", "daily_ohlc_crawl_etl")

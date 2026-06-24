@@ -6,3 +6,4 @@ apscheduler==3.11.2
 pymongo==4.12.1
 playwright==1.52.0
 pydantic==2.11.7
+pandas>=2.0.0

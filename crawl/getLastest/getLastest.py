@@ -128,11 +128,10 @@ async def getLastest_market():
 
     async with async_playwright() as p:
         launch_kwargs = {
+            "channel": "chrome",
             "headless": headless,
             "args": ["--disable-blink-features=AutomationControlled"]
         }
-        if not headless:
-            launch_kwargs["channel"] = "chrome"
 
         browser = await p.chromium.launch(**launch_kwargs)
         
@@ -164,5 +163,36 @@ async def getLastest_market():
 
 
 if __name__ == "__main__":
+    import os
+    from pymongo import MongoClient
+
+    print("🚀 Running getLastest.py to crawl latest market data...")
     data = asyncio.run(getLastest_market())
-    print(data)
+
+    if data:
+        # Map symbols/keys if needed to match MongoDB format
+        mapped_data = []
+        for item in data:
+            raw_symbol = item.get("symbol")
+            symbol = raw_symbol.replace("/", "_") if raw_symbol else ""
+            mapped_item = {
+                "symbol": symbol,
+                "Ngày": item.get("date"),
+                "Lần cuối": item.get("last"),
+                "Mở": item.get("open"),
+                "Cao": item.get("high"),
+                "Thấp": item.get("low"),
+                "KL": None,
+                "% Thay đổi": item.get("change")
+            }
+            mapped_data.append(mapped_item)
+
+        mongo_host = os.environ.get("MONGO_HOST", "localhost")
+        client = MongoClient(f"mongodb://admin:admin123@{mongo_host}:27017/")
+        db = client["fx_raw_data"]
+
+        # Save to MongoDB
+        db["historical_ohlc_data"].insert_many(mapped_data)
+        print(f"✅ Successfully saved {len(mapped_data)} records to MongoDB collection historical_ohlc_data.")
+    else:
+        print("⚠️ No data crawled.")
