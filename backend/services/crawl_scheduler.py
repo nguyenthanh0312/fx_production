@@ -16,6 +16,7 @@ from datetime import datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.triggers.cron import CronTrigger
+from zoneinfo import ZoneInfo
 from pymongo import MongoClient, DESCENDING
 
 # ──────────────────────────────────────────────
@@ -232,8 +233,15 @@ def execute_crawl(script_name: str, trigger: str = "manual", job_id: str = None)
                 print(f"ETL sync: {etl_count} records inserted/updated in TimescaleDB.")
             except Exception as etl_err:
                 print(f"ETL pipeline run failed for crawl_ohlc_etl: {etl_err}")
-                # We do not raise the error here to avoid marking the main crawl job as failed,
-                # but we will log it.
+
+        # Trigger ETL pipeline for manual crawlers (quotes) to TimescaleDB
+        elif script_name in ["crawl_fx", "crawl_dxy", "crawl_gold", "crawl_oil"] and data_count > 0:
+            try:
+                from pipelines.market_quotes_etl_pipeline import run_market_quotes_etl
+                quotes_count = run_market_quotes_etl(data)
+                print(f"[Quotes ETL] Sync: {quotes_count} records inserted/updated in market_quotes.")
+            except Exception as etl_err:
+                print(f"[Quotes ETL] ❌ ETL pipeline run failed for {script_name}: {etl_err}")
 
         # Log success
         _log_success(script_name, data_count, duration, trigger, job_id)
@@ -404,12 +412,12 @@ class CrawlSchedulerService:
         job_id = "daily_ohlc_crawl_etl"
         self._scheduler.add_job(
             _execute_daily_ohlc_etl,
-            CronTrigger(hour=9, minute=0),
+            CronTrigger(hour=9, minute=0, timezone=ZoneInfo("Asia/Ho_Chi_Minh")),
             id=job_id,
             name="Tự động thu thập & ETL OHLC (9h hàng ngày)",
             replace_existing=True,
         )
-        print("⏰ Đã đăng ký lịch tự động thu thập & ETL OHLC vào 9:00 hàng ngày")
+        print("⏰ Đã đăng ký lịch tự động thu thập & ETL OHLC vào 9:00 hàng ngày (múi giờ Asia/Ho_Chi_Minh)")
 
     def shutdown(self):
         """Shutdown the scheduler."""
@@ -451,7 +459,7 @@ class CrawlSchedulerService:
 
         self._scheduler.add_job(
             self._scheduled_crawl,
-            CronTrigger(day_of_week=day_of_week, hour=hour, minute=minute),
+            CronTrigger(day_of_week=day_of_week, hour=hour, minute=minute, timezone=ZoneInfo("Asia/Ho_Chi_Minh")),
             id=job_id,
             name=f"{script_name} cron {day_of_week} {hour}:{minute:02d}",
             args=[script_name, job_id],

@@ -89,7 +89,7 @@ async def fetch_pair_data(pair, page):
         if not rows:
             return None
 
-        cols = await rows[0].query_selector_all("td")
+        cols = await rows[2].query_selector_all("td")
         
         symbol = pair['symbol']
         date = await cols[0].inner_text()

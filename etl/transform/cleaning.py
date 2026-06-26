@@ -73,6 +73,8 @@ def transform_df(df: pd.DataFrame) -> pd.DataFrame:
     }
 
     df["symbol"] = df["symbol"].replace(symbol_mapping)
+    # Drop duplicate records for the same symbol and date to prevent PG insertion conflicts
+    df = df.drop_duplicates(subset=['symbol', 'date'], keep='last')
     return df
 
 def clean_data():

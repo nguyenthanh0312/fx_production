@@ -53,7 +53,9 @@ export default function CrawlData() {
 
   // Script status tracks for local cards: 'idle' | 'running' | 'success' | 'error'
   const [scriptStatuses, setScriptStatuses] = useState<Record<string, 'idle' | 'running' | 'success' | 'error'>>({});
-  const [scriptResults, setScriptResults] = useState<Record<string, { count: number; duration: number }>>({});
+  const [scriptResults, setScriptResults] = useState<Record<string, { count: number; duration: number; data?: any }>>({});
+  const [visibleResultScripts, setVisibleResultScripts] = useState<Record<string, boolean>>({});
+  const [sessionCrawlResults, setSessionCrawlResults] = useState<any[]>([]);
 
   // Form states for creating a schedule
   const [selectedScriptForSchedule, setSelectedScriptForSchedule] = useState<string>('');
@@ -164,8 +166,22 @@ export default function CrawlData() {
         setScriptStatuses((prev) => ({ ...prev, [scriptName]: 'success' }));
         setScriptResults((prev) => ({
           ...prev,
-          [scriptName]: { count: result.data_count, duration: result.duration_seconds },
+          [scriptName]: { count: result.data_count, duration: result.duration_seconds, data: result.data },
         }));
+        
+        // Append to session crawl results
+        const rawData = result.data;
+        const dataList = Array.isArray(rawData) ? rawData : (rawData ? [rawData] : []);
+        const scriptInfo = scripts.find((s) => s.name === scriptName);
+        const newItems = dataList.map((item: any) => ({
+          ...item,
+          script_display_name: scriptInfo?.display_name || scriptName,
+          asset_type: scriptInfo?.asset_type || item.asset_type || 'unknown',
+          crawl_session_time: new Date().toLocaleTimeString('vi-VN')
+        }));
+        setSessionCrawlResults((prev) => [...newItems, ...prev]);
+
+        setVisibleResultScripts((prev) => ({ ...prev, [scriptName]: true }));
         showToast(`Thu thập thành công: ${result.message}`, 'success');
       } else {
         setScriptStatuses((prev) => ({ ...prev, [scriptName]: 'error' }));
@@ -203,15 +219,36 @@ export default function CrawlData() {
 
       // Update statuses based on individual results
       const newStatuses: Record<string, 'success' | 'error'> = {};
-      const newResults: Record<string, { count: number; duration: number }> = {};
+      const newResults: Record<string, { count: number; duration: number; data?: any }> = {};
+      const newVisible: Record<string, boolean> = {};
+      const allNewItems: any[] = [];
+      const nowStr = new Date().toLocaleTimeString('vi-VN');
 
       result.results.forEach((r) => {
         newStatuses[r.script_name] = r.status;
-        newResults[r.script_name] = { count: r.data_count, duration: r.duration_seconds };
+        newResults[r.script_name] = { count: r.data_count, duration: r.duration_seconds, data: r.data };
+        if (r.status === 'success') {
+          newVisible[r.script_name] = true;
+          const rawData = r.data;
+          const dataList = Array.isArray(rawData) ? rawData : (rawData ? [rawData] : []);
+          const scriptInfo = scripts.find((s) => s.name === r.script_name);
+          dataList.forEach((item: any) => {
+            allNewItems.push({
+              ...item,
+              script_display_name: scriptInfo?.display_name || r.script_name,
+              asset_type: scriptInfo?.asset_type || item.asset_type || 'unknown',
+              crawl_session_time: nowStr
+            });
+          });
+        }
       });
 
       setScriptStatuses(newStatuses);
       setScriptResults(newResults);
+      setVisibleResultScripts((prev) => ({ ...prev, ...newVisible }));
+      if (allNewItems.length > 0) {
+        setSessionCrawlResults((prev) => [...allNewItems, ...prev]);
+      }
     } catch (err: any) {
       console.error(err);
       showToast('Có lỗi xảy ra khi chạy tất cả scripts.', 'error');
@@ -411,17 +448,104 @@ export default function CrawlData() {
                       </button>
 
                       {status === 'success' && result && (
-                        <div className="crawl-result-info">
-                          <span>
-                            Số lượng: <strong className="result-count">{result.count}</strong>
-                          </span>
-                          <span className="result-time">{result.duration}s</span>
+                        <div className="crawl-result-info-wrapper">
+                          <div className="crawl-result-info">
+                            <span>
+                              Số lượng: <strong className="result-count">{result.count}</strong>
+                            </span>
+                            <span className="result-time">{result.duration}s</span>
+                          </div>
+                          <button
+                            type="button"
+                            className={`btn-view-results ${visibleResultScripts[script.name] ? 'active' : ''}`}
+                            onClick={() => setVisibleResultScripts((prev) => ({
+                              ...prev,
+                              [script.name]: !prev[script.name]
+                            }))}
+                          >
+                            {visibleResultScripts[script.name] ? 'Ẩn kết quả' : 'Xem kết quả'}
+                          </button>
                         </div>
                       )}
                     </div>
                   );
                 })}
           </div>
+
+          {sessionCrawlResults.length > 0 && (
+            <div className="crawl-results-table-section">
+              <div className="section-header">
+                <h3>
+                  <Database size={18} />
+                  Dữ liệu thu thập trong phiên hoạt động ({sessionCrawlResults.length} bản ghi)
+                </h3>
+                <button
+                  type="button"
+                  className="btn-close-results"
+                  onClick={() => setSessionCrawlResults([])}
+                >
+                  Xóa lịch sử phiên
+                </button>
+              </div>
+              <div className="results-table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Phân loại</th>
+                      <th>Ký hiệu</th>
+                      <th>Giá cuối / Ask</th>
+                      <th>Bid</th>
+                      <th>Cao nhất</th>
+                      <th>Thấp nhất</th>
+                      <th>Thay đổi / Tỷ lệ</th>
+                      <th>Thời gian cào</th>
+                      <th>Nguồn</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sessionCrawlResults.map((item: any, idx: number) => {
+                      const assetTypeMap: Record<string, string> = {
+                        'forex': 'Forex',
+                        'index': 'Chỉ số',
+                        'metal': 'Kim loại',
+                        'commodity': 'Hàng hóa'
+                      };
+                      const typeLabel = assetTypeMap[item.asset_type] || item.script_display_name || 'Khác';
+                      const symbol = item.symbol || '-';
+                      const price = item.price || item.ask || '-';
+                      const bid = item.bid || '-';
+                      const high = item.high || '-';
+                      const low = item.low || '-';
+                      const change = item.change || item.change_rate || '-';
+                      const timestamp = item.timestamp || item.crawl_session_time || '-';
+                      const source = item.source || '-';
+                      return (
+                        <tr key={idx}>
+                          <td>
+                            <span className={`asset-badge ${item.asset_type || ''}`}>
+                              {typeLabel}
+                            </span>
+                          </td>
+                          <td className="font-bold">{symbol}</td>
+                          <td className="font-semibold">{price}</td>
+                          <td>{bid}</td>
+                          <td className="text-green">{high}</td>
+                          <td className="text-red">{low}</td>
+                          <td className={change.toString().startsWith('-') ? 'text-red' : 'text-green'}>
+                            {change}
+                          </td>
+                          <td className="font-mono text-xs">
+                            {timestamp} {item.crawl_session_time ? `(${item.crawl_session_time})` : ''}
+                          </td>
+                          <td><code>{source}</code></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="schedule-section">
             {/* Scheduler Config Form */}
