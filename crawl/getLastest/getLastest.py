@@ -81,23 +81,33 @@ async def fetch_pair_data(pair, page):
             print(f"⚠️  {pair['symbol']}: Timeout nhưng vẫn tiếp tục")
 
         # đợi JS render
-
-        rows = await page.query_selector_all(
-            "tr.historical-data-v2_price__atUfP"
+        await page.goto(
+            pair["url"],
+            timeout=60000,
+            wait_until="domcontentloaded"
         )
 
-        if not rows:
+        # Chờ bảng xuất hiện
+        table = page.locator("table.freeze-column-w-1")
+        await table.wait_for(timeout=60000)
+
+        rows = table.locator("tbody > tr")
+
+        count = await rows.count()
+
+        if count < 3:
+            print(f"⚠️ {pair['symbol']}: Chỉ có {count} dòng")
             return None
 
-        cols = await rows[2].query_selector_all("td")
+        cols = rows.nth(1).locator("td")
         
         symbol = pair['symbol']
-        date = await cols[0].inner_text()
-        last = await cols[1].inner_text()
-        openn = await cols[2].inner_text()
-        high = await cols[3].inner_text()
-        low = await cols[4].inner_text()
-        change = await cols[6].inner_text()
+        date = await cols.nth(0).inner_text()
+        last = await cols.nth(1).inner_text()
+        openn = await cols.nth(2).inner_text()
+        high = await cols.nth(3).inner_text()
+        low = await cols.nth(4).inner_text()
+        change = await cols.nth(6).inner_text()
         source = pair['source']
         instrument = pair['instrument']
         
